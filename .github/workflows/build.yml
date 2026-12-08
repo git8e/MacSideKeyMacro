@@ -23,7 +23,7 @@ permissions:
 jobs:
   build:
     name: Build
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       # Optional. When present, the app and DMG are signed with a stable
       # identity so macOS keeps TCC permissions across updates.
