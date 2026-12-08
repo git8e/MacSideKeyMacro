@@ -7,7 +7,7 @@ EXEC     := sidekey-macro
 build:
 	swift build -c release
 
-# 打包成 dist/MacSideKeyMacro.app（含 Info.plist、图标、ad-hoc 签名）
+# 打包成 dist/MacSideKeyMacro.app（含 Info.plist、图标；有签名身份时使用稳定签名）
 app:
 	./Scripts/package_app.sh release
 

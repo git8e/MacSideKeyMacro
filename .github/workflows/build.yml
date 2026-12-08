@@ -4,8 +4,16 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
   workflow_dispatch:
 
 # 创建 Release 需要写 contents 权限（默认 token 只读会被 403 拒绝）。
@@ -16,9 +24,18 @@ jobs:
   build:
     name: Build
     runs-on: macos-14
+    env:
+      # Optional. When present, the app and DMG are signed with a stable
+      # identity so macOS keeps TCC permissions across updates.
+      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Import signing certificate
+        if: env.APPLE_CERTIFICATE_BASE64 != ''
+        run: Scripts/import_signing_cert.sh
 
       - name: Show toolchain
         run: swift --version
@@ -39,6 +56,21 @@ jobs:
       - name: Package .app
         run: ./Scripts/package_app.sh release
 
+      - name: Verify app signature
+        id: signature
+        run: |
+          set -euxo pipefail
+          /usr/bin/codesign --verify --deep --strict --verbose=2 dist/MacSideKeyMacro.app
+          AUTHORITY="$(/usr/bin/codesign -dvv dist/MacSideKeyMacro.app 2>&1 | sed -n 's/^Authority=//p' | head -1)"
+          if [ -n "$AUTHORITY" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "authority=$AUTHORITY" >> "$GITHUB_OUTPUT"
+            echo "Signature authority: $AUTHORITY"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Signature: ad-hoc"
+          fi
+
       - name: Zip artifact
         run: |
           cd dist
@@ -48,6 +80,13 @@ jobs:
         run: |
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/MacSideKeyMacro.app/Contents/Info.plist)"
           ./Scripts/make_dmg.sh "dist/MacSideKeyMacro.app" "$VERSION"
+
+      - name: Verify DMG signature
+        if: steps.signature.outputs.signed == 'true'
+        run: |
+          set -euxo pipefail
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/MacSideKeyMacro.app/Contents/Info.plist)"
+          /usr/bin/codesign --verify --verbose=2 "dist/MacSideKeyMacro-$VERSION.dmg"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -80,4 +119,8 @@ jobs:
             3. 回到应用点「刷新状态」，绿点亮起后即可使用
             4. 语言默认跟随系统，可在「设置 → 语言」切换（简体中文 / 繁體中文 / English）
 
-            > macOS 未做正式签名/公证（ad-hoc 签名），第 1 步属正常现象。
+            ${{ steps.signature.outputs.signed == 'true' && '> 本版本使用稳定证书签名（未公证）。首次打开仍可能需要在 Finder 中右键「打开」；首次授权后，后续更新会保留辅助功能权限。若从旧的 ad-hoc 版本升级，需要重新授权一次。' || '> 本版本为 ad-hoc 签名（未配置签名证书）。macOS 可能要求手动批准，更新后也可能需要重新授权。' }}
+
+      - name: Remove signing keychain
+        if: always() && env.SIGNING_KEYCHAIN != ''
+        run: security delete-keychain "$SIGNING_KEYCHAIN" || true

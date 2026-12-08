@@ -30,9 +30,28 @@ if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
     cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_PATH/Contents/Resources/AppIcon.icns"
 fi
 
-echo "==> ad-hoc 签名"
-codesign --force --sign - "$APP_PATH"
+# Prefer the CI signing identity. Local builds fall back to a Developer ID
+# identity when one is available, then to ad-hoc signing.
+IDENTITY="${SIGN_IDENTITY:-${STABLE_SIGN_IDENTITY:-}}"
+if [[ -z "$IDENTITY" ]]; then
+    IDENTITY="$(
+        security find-identity -v -p codesigning 2>/dev/null \
+            | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' \
+            | head -1
+    )"
+fi
+if [[ -z "$IDENTITY" ]]; then
+    IDENTITY="-"
+fi
+
+CODESIGN_ARGS=(--force --deep --sign "$IDENTITY")
+if [[ "$IDENTITY" != "-" && -n "${SIGNING_KEYCHAIN:-}" ]]; then
+    CODESIGN_ARGS+=(--keychain "$SIGNING_KEYCHAIN")
+fi
+
+echo "==> 签名: $IDENTITY"
+codesign "${CODESIGN_ARGS[@]}" "$APP_PATH"
 
 echo "==> 校验"
-codesign --verify --verbose=2 "$APP_PATH"
+codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 echo "OK: $APP_PATH"

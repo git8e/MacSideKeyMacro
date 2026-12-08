@@ -169,4 +169,16 @@ fi
 rm -f "$RW_DMG"
 rm -rf "$STAGE" "$BG"
 
+# Sign the disk image with the same identity as the app when one is provided.
+IDENTITY="${SIGN_IDENTITY:-${STABLE_SIGN_IDENTITY:-}}"
+if [ -n "$IDENTITY" ]; then
+    SIGN_ARGS=(--force --sign "$IDENTITY")
+    if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+        SIGN_ARGS+=(--keychain "$SIGNING_KEYCHAIN")
+    fi
+    echo "==> 签名 DMG: $IDENTITY"
+    codesign "${SIGN_ARGS[@]}" "$DMG"
+    codesign --verify --verbose=2 "$DMG"
+fi
+
 echo "==> 完成: $DMG"
