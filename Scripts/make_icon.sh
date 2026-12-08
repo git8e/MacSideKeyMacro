@@ -10,7 +10,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # 圆角底板几何（须与 SVG 中的 <rect> 保持一致）
-RECT_X=32; RECT_Y=32; RECT_W=960; RECT_H=960; RECT_R=224
+# macOS 标准图标网格：1024 画布内使用 824×824 内容区，四周留 100px 透明边距。
+RECT_X=100; RECT_Y=100; RECT_W=824; RECT_H=824; RECT_R=185.4
 
 echo "==> 渲染 SVG (1024px)"
 qlmanage -t -s 1024 -o "$WORK" "$SVG" >/dev/null
